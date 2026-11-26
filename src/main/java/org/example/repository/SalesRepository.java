@@ -1,9 +1,7 @@
 package org.example.repository;
 
-
 import org.example.entity.Sale;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -18,4 +16,5 @@ public interface SalesRepository extends JpaRepository<Sale, Long> {
 
     List<Sale> findByProductCategory(String category);
 
+    boolean existsByProductId(Long productId);
 }

@@ -1,97 +1,117 @@
-# 🛒 Ecommerce Product Management API
+# Ecommerce Product & Inventory API
 
-A simple **Spring Boot** application for managing products, inventory, and sales.  
-Provides RESTful endpoints for CRUD operations and reporting in an ecommerce context.
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
----
+A **Spring Boot 3** REST API for the back office of an online shop: manage products, track stock with a
+full audit trail, record sales and report revenue over any period.
 
-## 🔧 Technologies Used
+## Features
 
-- Java 17+
-- Spring Boot
-- Spring Web
-- Spring Data JPA
-- MySQL
-- Maven
-- Hibernate
+- **Products**: create, read, update and delete. Registering a product also creates its inventory record.
+- **Inventory**: current stock per product, a low-stock report, and stock updates that are written to an
+  **inventory log** (previous quantity, new quantity, who changed it and when).
+- **Sales**: recording a sale checks and reduces stock in the same transaction and stores the total amount.
+  Overselling is rejected with `409 Conflict`.
+- **Reporting**: revenue for the last day, week, month or year or a custom date range, side-by-side comparison
+  of two periods, and sales by date range, product or category.
+- **Consistent errors**: invalid input returns `400`, missing records `404`, broken business rules `409`, all as
+  RFC 7807 `application/problem+json` bodies.
 
----
+## Tech stack
 
+Java 17 · Spring Boot 3 (Web, Data JPA) · Hibernate · MySQL 8 · Lombok · Maven ·
+JUnit 5, Mockito, MockMvc and H2 for tests · GitHub Actions CI
 
-### Setup Instructions
+## Architecture
 
-1. **Install MySQL** if you haven't already.
+```
+controller/   REST endpoints (Product, Inventory, Sales)
+service/      business rules, one transaction per operation
+repository/   Spring Data JPA repositories
+entity/       Product, Inventory, InventoryLog, Sale
+exception/    domain exceptions + global handler mapping them to HTTP status codes
+```
 
-2. **Set up MySQL root user** and create a password.
-
-3. **Create the database:**
-
-   ```sql
-   CREATE DATABASE ecommerce_db;
-
-3. **Configure database connection:**
-
-   In `src/main/resources/application.properties`, set the MySQL username and password like this:
-
-   ```properties
-   spring.datasource.username=root
-   spring.datasource.password=your_mysql_root_password
-   spring.datasource.url=jdbc:mysql://localhost:3306/ecommerce_db
-   spring.jpa.hibernate.ddl-auto=update
+## Getting started
 
 ### Prerequisites
-- Java 17+
-- MySQL installed and running
-- Maven
 
-### 1. Clone the repository
+- Java 17 or newer
+- MySQL 8 running locally (the database is created on first start)
+
+### Run
 
 ```bash
-git clone https://github.com/ali-Sheraz/Ecommerce-app.git
+git clone https://github.com/Rizi920/Ecommerce-app.git
 cd Ecommerce-app
+DB_USERNAME=root DB_PASSWORD=your_password ./mvnw spring-boot:run
+```
 
+The API listens on `http://localhost:8080`. Configuration is read from environment variables:
 
-mvn clean install
-mvn spring-boot:run
+| Variable | Default | Purpose |
+|---|---|---|
+| `DB_URL` | `jdbc:mysql://localhost:3306/ecommerce_db?createDatabaseIfNotExist=true` | JDBC URL |
+| `DB_USERNAME` | `root` | Database user |
+| `DB_PASSWORD` | *(empty)* | Database password |
+| `JPA_DDL_AUTO` | `create` | `create` rebuilds the schema and loads demo data from `import.sql` on every start; use `update` to keep data |
 
-## API Endpoints Overview
+### Test
 
-### Inventory API (`/api/inventory`)
+```bash
+./mvnw verify
+```
 
-| HTTP Method | Endpoint                      | Description                                                                           |
-|-------------|-------------------------------|---------------------------------------------------------------------------------------|
-| GET         | `/api/inventory/{productId}`  | Retrieve inventory details for a specific product by its product ID.                  |
-| DELETE      | `/api/inventory/{id}`          | Delete an inventory record by its inventory ID.                                      |
-| GET         | `/api/inventory`               | Retrieve a list of all inventory records.                                            |
-| GET         | `/api/inventory/low-stock`    | Retrieve products with low stock. Optional query parameter `threshold` (default 10). |
-| PUT         | `/api/inventory/update`        | Update inventory quantity. Requires `productId`, `quantity`, and optional `updatedBy` (default "admin"). and it wil also add entry to inventory log that will track which inventory is previous quantity and new quantity|
+Tests run against an in-memory H2 database, so no MySQL is needed. They cover the sale and revenue rules
+(unit tests with Mockito) and the main API flows end to end (MockMvc).
 
----
+## API reference
 
-### Product API (`/api/products`)
+### Products `/api/products`
 
-| HTTP Method | Endpoint                  | Description                              |
-|-------------|---------------------------|------------------------------------------|
-| POST        | `/api/products/register`  | Create a new product with by default quantity 20 is set and inventory record also would created     |
-| GET         | `/api/products`           | Retrieve all products.                  |
-| GET         | `/api/products/{id}`      | Retrieve product details by product ID. |
-| PUT         | `/api/products/{id}`      | Update product information by ID.      |
-| DELETE      | `/api/products/{id}`      | Delete a product by its ID.             |
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/products/register` | Create a product (`{"name","category","price"}`); starts with 20 units in stock. Returns `201`. |
+| GET | `/api/products` | List products |
+| GET | `/api/products/{id}` | Get one product |
+| PUT | `/api/products/{id}` | Update name, category and price |
+| DELETE | `/api/products/{id}` | Delete a product and its inventory; `409` if it already has sales |
 
----
+### Inventory `/api/inventory`
 
-### Sales API (`/api/sales`)
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/inventory` | Stock for all products |
+| GET | `/api/inventory/{productId}` | Stock for one product |
+| GET | `/api/inventory/{productId}/history` | Stock change log for one product, newest first |
+| GET | `/api/inventory/low-stock?threshold=10` | Products at or below the threshold |
+| PUT | `/api/inventory/update?productId=1&quantity=50&updatedBy=alice` | Set stock and log the change |
+| DELETE | `/api/inventory/{id}` | Delete an inventory record |
 
-| HTTP Method | Endpoint                             | Description                                                                                     |
-|-------------|------------------------------------|------------------------------------------------------------------------------------------------|
-| POST         | `/api/sales/create`                   | Create sale when sale created then sold quantity is subtracted from relvant inventory.   
-| GET         | `/api/sales/{id}`                   | Retrieve sale details by sale ID.                                                             |
-| DELETE      | `/api/sales/{id}`                   | Delete a sale record by its ID.                                                                |
-| GET         | `/api/sales/revenue`                | Get total revenue for a specified period (`daily`, `weekly`, `monthly`, `yearly`). Optional `start` and `end` date parameters supported for custom range. |
-| GET         | `/api/sales/compare`                | Compare revenue between two date ranges. Requires `start1`, `end1`, `start2`, and `end2` parameters (format: YYYY-MM-DD). |
-| GET         | `/api/sales/by-date`                | Retrieve sales within a date range. Parameters: `start` and `end` (format: YYYY-MM-DD).         |
-| GET         | `/api/sales/by-product/{productId}`| Retrieve all sales for a specific product by product ID.                                       |
-| GET         | `/api/sales/by-category`            | Retrieve sales filtered by product category. Parameter: `category`.                           |
+### Sales `/api/sales`
 
----
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/sales/create?productId=1&quantity=2` | Record a sale and reduce stock. Returns `201`, or `409` if stock is too low. |
+| GET | `/api/sales/{id}` | Get one sale |
+| DELETE | `/api/sales/{id}` | Delete a sale |
+| GET | `/api/sales/revenue?period=monthly` | Revenue for `daily`, `weekly`, `monthly` or `yearly`, or pass `start` and `end` (`YYYY-MM-DD`) |
+| GET | `/api/sales/compare?start1=&end1=&start2=&end2=` | Revenue of two date ranges side by side |
+| GET | `/api/sales/by-date?start=&end=` | Sales in a date range |
+| GET | `/api/sales/by-product/{productId}` | Sales of one product |
+| GET | `/api/sales/by-category?category=Books` | Sales in a category |
 
+### Example
+
+```bash
+curl -X POST localhost:8080/api/products/register \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Mechanical keyboard","category":"Electronics","price":79.99}'
+
+curl -X POST 'localhost:8080/api/sales/create?productId=5&quantity=2'
+curl 'localhost:8080/api/sales/revenue?period=weekly'
+```
+
+## License
+
+[MIT](LICENSE)

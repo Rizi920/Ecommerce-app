@@ -2,10 +2,8 @@ package org.example.controller;
 
 
 import org.example.entity.Sale;
-import org.example.service.ProductService;
 import org.example.service.SalesService;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,15 +15,17 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/sales")
 public class SalesController {
-@Autowired
-    private  SalesService salesService;
+
+    private final SalesService salesService;
+
+    public SalesController(SalesService salesService) {
+        this.salesService = salesService;
+    }
 
     @PostMapping("/create")
     public ResponseEntity<Sale> createSale(@RequestParam Long productId,
                                            @RequestParam int quantity) {
-            Sale sale = salesService.createSale(productId, quantity);
-            return ResponseEntity.ok(sale);
-
+        return ResponseEntity.status(HttpStatus.CREATED).body(salesService.createSale(productId, quantity));
     }
 
 
@@ -45,7 +45,7 @@ public class SalesController {
     // Get revenue for a time period
     @GetMapping("/revenue")
     public double getRevenue(
-            @RequestParam String period, // daily, weekly, monthly, yearly
+            @RequestParam(required = false) String period, // daily, weekly, monthly, yearly
             @RequestParam(required = false) String start,
             @RequestParam(required = false) String end
     ) {
